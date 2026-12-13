@@ -10,6 +10,7 @@
 #                                                    day a service-window clip keeps
 #   metrics.sh fetch <stage> <dest> <mtime-before>   a download done: when, how big, and whether
 #                                                    $(FETCH) replaced the bytes
+#   metrics.sh start                                 a build started: marks it in-progress
 #   metrics.sh run <status> <seconds> [<path>...]    the whole build, from run-build.sh
 #   make stages | metrics.sh prune                   drop what the build no longer makes
 #
@@ -160,6 +161,15 @@ case "$cmd" in
       echo "netex_feed_bytes $(stat -c %s "$dest" 2>/dev/null || echo 0)"
     } | emit "feed/$feed"
     ;;
+  start)
+    # Its own group: must not overwrite _run's finished metrics or trigger a new-run event.
+    {
+      gauge netex_run_in_progress
+      echo "netex_run_in_progress 1"
+      gauge netex_run_start_timestamp_seconds
+      echo "netex_run_start_timestamp_seconds $now"
+    } | emit "stage/_run_state"
+    ;;
   run)
     status=$1 secs=$2; shift 2
     {
@@ -185,6 +195,12 @@ case "$cmd" in
         echo "netex_run_last_success_timestamp_seconds $now"
       } | emit "stage/_run_success"
     fi
+    {
+      gauge netex_run_in_progress
+      echo "netex_run_in_progress 0"
+      gauge netex_run_start_timestamp_seconds
+      echo "netex_run_start_timestamp_seconds $((now - secs))"
+    } | emit "stage/_run_state"
     ;;
   prune)
     keep=$(mktemp) || exit 0
@@ -210,7 +226,7 @@ case "$cmd" in
     listing | stale "$keep" | while read -r f; do rm -f "$DIR/$f"; done
     ;;
   *)
-    echo "usage: metrics.sh stage|fetch|run|prune ..." >&2
+    echo "usage: metrics.sh stage|fetch|start|run|prune ..." >&2
     ;;
 esac
 exit 0

@@ -109,6 +109,7 @@ if [ -n "$DRY_RUN" ]; then
 fi
 
 t0=$(date +%s)
+STATE_DIR="$WORK/state" "$PIPELINE_DIR/scripts/metrics.sh" start
 status=0
 OSM_UPDATE=$OSM_UPDATE REFRESH=$REFRESH bash /app/build-graph.sh 2>&1 | tee "$LOGDIR/graph.${DATE}.log" ||
   status=$?
