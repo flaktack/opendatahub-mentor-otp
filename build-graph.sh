@@ -129,13 +129,11 @@ fi
 # wherever the bytes come back unchanged. A plain `make all` never re-downloads anything, so this is
 # the only thing that brings new data in.
 #
-# Austria goes first and alone. Every Verbund target performs its own password grant against the
-# same DBP account, and Keycloak's quick-login check rejects logins for one user that arrive closer
-# together than a second, as a 401 invalid_grant that reads exactly like a wrong password. In
-# parallel the Austrian targets lose that race.
+# Austrian targets share one flock-cached DBP token in state/.mv-token, so they can run in parallel
+# alongside the other feeds without tripping Keycloak's quick-login check.
 #
-# The rest are named one by one here. This list has to stay in step with the pipeline's
-# download-feeds target, which also covers Austria.
+# The feeds are named one by one here. This list has to stay in step with the pipeline's
+# download-feeds target.
 #
 # A failed refresh does not stop the build: the copy in input/ is used, and -k lets the other feeds
 # refresh. A feed without a downloaded file still fails the build.
@@ -144,9 +142,7 @@ fi
 case "${REFRESH:-}" in
 0 | no | off | false) echo "Leaving the source feeds alone (REFRESH=${REFRESH})" ;;
 *)
-  JOBS=1 run_make -k download-austria ||
-    echo "WARNING: some Austrian feeds were not refreshed; building with the copies in input/" >&2
-  run_make -k download-swiss download-trenitalia download-sta download-rap download-flixbus download-parking ||
+  run_make -k download-austria download-swiss download-trenitalia download-sta download-rap download-flixbus download-parking ||
     echo "WARNING: some feeds were not refreshed; building with the copies in input/" >&2
   # Apart from download-rap: both rewrite the one rap-versions table first.
   run_make -k download-oap ||

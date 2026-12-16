@@ -248,6 +248,7 @@ TRENITALIA_ASSET ?= 1080596
 TRENITALIA_URL   ?= $(call RAP_URL,$(TRENITALIA_ASSET))
 MV_TOKEN_URL    ?= https://user.mobilitaetsverbuende.at/auth/realms/dbp-public/protocol/openid-connect/token
 MV_CLIENT_ID    ?= dbp-public-ui
+MV_TOKEN        ?= STATE_DIR=$(STATE_DIR) MV_TOKEN_URL="$(MV_TOKEN_URL)" MV_CLIENT_ID="$(MV_CLIENT_ID)" $(SCRIPTS)/mv-token.sh
 # $(call MV_FILE_URL,<data-set id>,<year>)
 MV_FILE_URL      = https://data.mobilitaetsverbuende.at/api/public/v1/data-sets/$(1)/$(2)/file
 RAP_URL          = https://www.cciss.it/nap/mmtis/public/api/v1/download/blob/Asset/$(1)/checkedResource
@@ -1000,18 +1001,7 @@ repair-inputs: | $(STATE_DIR) ## Delete every input/ file that fails verify-inpu
 # unreachable-endpoint one below.
 define fetch_austria
 @m=$$(stat -c %Y $(2) 2>/dev/null || echo 0); \
- : $${MV_USERNAME:?export MV_USERNAME and MV_PASSWORD}; \
- : $${MV_PASSWORD:?export MV_USERNAME and MV_PASSWORD}; \
- resp=$$(curl -fsS -X POST -d client_id=$(MV_CLIENT_ID) -d grant_type=password -d scope=openid \
-		--data-urlencode "username=$$MV_USERNAME" \
-		--data-urlencode "password=$$MV_PASSWORD" \
-		"$(MV_TOKEN_URL)") || { echo >&2; \
-	  echo "$(MV_TOKEN_URL) did not answer -- curl's own line is the one above." >&2; exit 1; }; \
- token=$$(printf '%s' "$$resp" \
-	  | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])' 2>/dev/null) \
-	|| { echo >&2; \
-	  echo "$(MV_TOKEN_URL) answered without an access_token. It sent:" >&2; \
-	  printf '%s' "$$resp" | head -c 200 >&2; echo >&2; exit 1; }; \
+ token=$$($(MV_TOKEN)) || exit 1; \
  ver=$$(printf '%s\n' "$$token" | MV_YEAR=$(4) $(FEEDVER) dbp $(1) | awk '{print $$2}') \
 	&& $(FETCH) $${ver:+--validator "$$ver"} "$(call MV_FILE_URL,$(1),$(4))" $(2) \
 	     -H "Authorization: Bearer $$token" \
@@ -1601,7 +1591,8 @@ clean-netex: ## Remove only the NeTEx state (stores + merged zip) -- re-derives 
 # and verify-inputs skips *.tmp -- so nothing else would ever report it. The validator sidecars go
 # with the bytes they describe: one left behind draws a 304 against a file that is no longer there.
 clean-feeds: ## Delete the downloaded source feeds in input/ (~1.6 GB; the AT refetch needs MV_USERNAME/MV_PASSWORD)
-	rm -f $(FEED_SRCS) $(addsuffix .tmp,$(FEED_SRCS)) $(call validators,$(FEED_SRCS)) $(RAP_VERSIONS)
+	rm -f $(FEED_SRCS) $(addsuffix .tmp,$(FEED_SRCS)) $(call validators,$(FEED_SRCS)) $(RAP_VERSIONS) \
+		$(STATE_DIR)/.mv-token $(STATE_DIR)/.mv-token.tmp $(STATE_DIR)/.mv-token.lock
 
 # Repeats the two derived paths `clean` already removes, so that it is complete on its own.
 clean-osm: ## Delete the OSM + elevation downloads and their extracts (~34 GB to re-download)
